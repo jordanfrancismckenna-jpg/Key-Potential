@@ -551,7 +551,12 @@
   function mergePersonal(data, rev) {
     const N = S.nutrition, inc = data.seed.nutrition;
     for (const m of inc.meals || []) { const ex = N.meals.find((x) => x.id === m.id); if (ex) Object.assign(ex, m); else N.meals.push(m); }
-    for (const k of ['home', 'office']) if (inc.plans && inc.plans[k] && N.plans[k]) N.plans[k].reportedKcal = inc.plans[k].reportedKcal;
+    for (const k of ['home', 'office']) if (inc.plans && inc.plans[k] && N.plans[k]) {
+      const ip = inc.plans[k], cur = N.plans[k];
+      cur.reportedKcal = ip.reportedKcal;
+      // a newer plan version from your workbook replaces the day's meals; later edits you make in the app are kept until the next version
+      if ((ip.planRev || 0) > (cur.planRev || 0)) { cur.items = ip.items.map((i) => ({ ...i })); cur.planRev = ip.planRev; if (ip.label) cur.label = ip.label; }
+    }
     if (inc.targets) Object.assign(N.targets, inc.targets);
     const incF = data.seed.finance;
     if (incF && incF.items) {
