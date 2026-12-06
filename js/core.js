@@ -130,11 +130,33 @@
   /* ---------- rings ----------
    * Each returns {pct: 0..1 | null, state: 'future'|'rest'|'unlogged'|'partial'|'done', detail}
    */
+  /* Moved sessions: a planned gym day with no session logged is credited with the same workout (same template)
+     done on another day of that Mon–Sun week, if that session isn't already its own day's planned workout.
+     The session then counts for the day it replaced, not as bonus activity where it was done. */
+  function weekSwaps(d) {
+    const ws = startOfWeek(d), days = range(ws, addDays(ws, 6));
+    const done = (x) => sessionsOn(x).filter((ss) => workSets(ss).length);
+    const own = (x) => { const p = planFor(x); return p.type === 'gym' ? done(x).find((ss) => ss.templateId === p.templateId) || done(x)[0] : null; };
+    const usedOwn = new Set(days.map(own).filter(Boolean).map((ss) => ss.id));
+    const credit = {}, moved = new Set();
+    for (const x of days) {
+      const p = planFor(x);
+      if (p.type !== 'gym' || done(x).length) continue;
+      const cand = S.sessions.filter((ss) => ss.date >= ws && ss.date <= days[6] && ss.date !== x && ss.templateId === p.templateId && workSets(ss).length && !usedOwn.has(ss.id) && !moved.has(ss.id)).sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (cand) { credit[x] = cand; moved.add(cand.id); }
+    }
+    return { credit, moved };
+  }
+  const movedFor = (d) => weekSwaps(d).credit[d] || null;
   function workoutRing(d) {
     const t = today();
     if (d > t) return { pct: null, state: 'future' };
     const plan = planFor(d);
-    const sessions = sessionsOn(d), runs = runsOn(d);
+    const sw = weekSwaps(d);
+    let sessions = sessionsOn(d).filter((ss) => !sw.moved.has(ss.id));
+    const runs = runsOn(d);
+    const movedIn = sw.credit[d];
+    if (movedIn && movedIn.date <= t) sessions = sessions.concat([movedIn]);
     const sets = sessions.reduce((a, s) => a + workSets(s).length, 0);
     const runMin = runs.reduce((a, r) => a + (+r.min || 0), 0);
     const sessMin = sessions.reduce((a, s) => a + sessionMinutes(s), 0);
@@ -143,7 +165,7 @@
       const planned = plannedSetCount(tpl(plan.templateId)) || 12;
       pct = clamp(sets / planned);
       if (runMin) pct = clamp(pct + runMin / (S.settings.runDefaultMin * 2));
-      detail = `${sets}/${planned} working sets${runMin ? ` · ${runMin} min run` : ''}`;
+      detail = `${sets}/${planned} working sets${movedIn && movedIn.date <= t ? ` (done ${fmtDate(movedIn.date, { weekday: 'short' })})` : ''}${runMin ? ` · ${runMin} min run` : ''}`;
     } else if (plan.type === 'run' && !plan.optional) {
       pct = clamp(runMin / (plan.target || S.settings.runDefaultMin));
       if (sets) pct = clamp(pct + sets / 24);
@@ -625,7 +647,7 @@
 
   window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, weeklyInstall, weeklyTest, weeklyStatus, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
     load, save, resetAll, importData, get S() { return S; },
-    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, plannedSetCount, e1rm, exerciseHistory, suggestNext,
+    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, movedFor, weekSwaps, plannedSetCount, e1rm, exerciseHistory, suggestNext,
     dayType, meal, mealsPlanned, mealLogs, dayNutrition,
     workoutRing, dietRing, readingRing, guitarRing, guitarMinutes, RING_KEYS, rings, ringAverages, studyMinutes,
     occurrences, undated, nextPayday, safeToSpend, latestAnchor, projectedBalance, forecastSeries, monthlySummary,

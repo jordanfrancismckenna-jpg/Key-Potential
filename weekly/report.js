@@ -78,9 +78,13 @@ function compute(T, backupAt) {
   R.perDay = days.map((d) => ({ d, train: sum(S.sessions.filter((s) => s.date === d), (s) => T.sessionMinutes(s)) + sum(S.runs.filter((r) => r.date === d), (r) => +r.min || 0), study: T.studyMinutes(d), guitar: T.guitarMinutes(d) }));
   // training
   R.gymPlanned = R.rings.filter((x) => x.plan.type === 'gym').length;
-  R.gymDone = R.rings.filter((x) => x.plan.type === 'gym' && T.sessionsOn(x.d).length).length;
-  R.missedGym = R.rings.filter((x) => x.plan.type === 'gym' && !T.sessionsOn(x.d).length && x.d < today).map((x) => x.d);
-  R.sessions = sess.length; R.sets = sum(sess, (s) => T.workSets(s).length);
+  // a planned gym day counts as done if its workout was logged that day or moved to another day that week
+  const gymOk = (d) => T.sessionsOn(d).some((ss) => T.workSets(ss).length) || !!T.movedFor(d);
+  R.gymDone = R.rings.filter((x) => x.plan.type === 'gym' && gymOk(x.d)).length;
+  R.missedGym = R.rings.filter((x) => x.plan.type === 'gym' && !gymOk(x.d) && x.d < today).map((x) => x.d);
+  R.movedGym = R.rings.filter((x) => x.plan.type === 'gym' && T.movedFor(x.d)).map((x) => ({ planned: x.d, done: T.movedFor(x.d).date, name: T.movedFor(x.d).name }));
+  R.sessions = sess.filter((ss) => T.workSets(ss).length).length;
+  R.sets = sum(sess, (s) => T.workSets(s).length);
   R.runs = runs.length; R.km = Math.round(sum(runs, (r) => +r.km || 0) * 10) / 10; R.runMin = sum(runs, (r) => +r.min || 0); R.gymMin = sum(sess, (s) => T.sessionMinutes(s));
   R.prs = [];
   const seen = new Set();
@@ -173,7 +177,8 @@ function improvements(T, R) {
   for (const k of order) {
     if (R.av[k] >= 0.85) continue;
     const closed = R.av[k + 'Closed'], n = R.av[k + 'Days'];
-    if (k === 'workout') out.push({ k, h: 'Show up for the planned sessions', b: `${R.gymDone}/${R.gymPlanned} gym days done${R.missedGym.length ? ` (missed ${R.missedGym.map((d) => DOW[T.weekday(d) === 0 ? 6 : T.weekday(d) - 1]).join(', ')})` : ''}. Pack the bag the night before and treat the session time as an appointment. On a bad day, do the first two exercises only — a partial ring beats an empty one.`, score: R.av[k] });
+    if (k === 'workout' && R.gymDone >= R.gymPlanned) out.push({ k, h: 'Finish every planned set', b: `All ${R.gymPlanned} gym sessions done${R.movedGym.length ? ` (${R.movedGym.map((m) => `${m.name} moved to ${DOW[T.weekday(m.done) === 0 ? 6 : T.weekday(m.done) - 1]}`).join(', ')})` : ''}, but the training ring averaged ${pct(R.av[k])}: some planned working sets weren't ticked. Tick each set as you finish it, or trim the template to what you really do.`, score: R.av[k] });
+    else if (k === 'workout') out.push({ k, h: 'Show up for the planned sessions', b: `${R.gymDone}/${R.gymPlanned} gym days done${R.missedGym.length ? ` (missed ${R.missedGym.map((d) => DOW[T.weekday(d) === 0 ? 6 : T.weekday(d) - 1]).join(', ')})` : ''}. Pack the bag the night before and treat the session time as an appointment. On a bad day, do the first two exercises only — a partial ring beats an empty one.`, score: R.av[k] });
     if (k === 'diet') out.push({ k, h: 'Stick to the plan', b: `You stuck to the plan for ${pct(R.nut.adherence)} of meals this week (${R.nut.offPlanMeals} off-plan).${R.nut.worst ? ` The one that slips most is ${R.nut.worst.time ? R.nut.worst.time + ' ' : ''}${R.nut.worst.name} (${R.nut.worst.miss} of ${R.nut.worst.n}). Prepare it in advance or have it ready before you get hungry, so the plan is the easy option.` : ''}`, score: R.av[k] });
     if (k === 'reading') { const avg = Math.round(R.time.study / Math.max(1, R.days.length)); out.push({ k, h: 'Protect the reading half-hour', b: `Reading averaged ${avg} min a day against a ${S.settings.readingGoalMin || 30}-minute goal (${closed}/${n} days closed). Anchor it to something fixed — straight after dinner at 18:30 — and start with ten minutes; it usually becomes thirty.`, score: R.av[k] }); }
     if (k === 'guitar') out.push({ k, h: 'Little and often on the guitar', b: `${R.guitarDays}/${R.days.length} days at the ${R.guitarGoal}-minute goal (${hm(R.time.guitar)} in total). Leave the guitar out of its case and open the Rhythm Trainer’s daily challenge — it is seven minutes, start to finish.`, score: R.av[k] });
