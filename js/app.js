@@ -904,7 +904,7 @@ Start by asking about whichever of my answers is weakest.`;
         <li>On GitHub, create a new <b>Private</b> repository called <code>the-key-backups</code> (tick "Add a README").</li>
         <li>Go to <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
         <li>Name it "The Key backups", set expiry to 1 year, choose <b>Only select repositories → the-key-backups</b>.</li>
-        <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. For the Sunday Gazette email, also set <b>Workflows</b> and <b>Actions</b> to <b>Read and write</b>. Nothing else.</li>
+        <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. For the Sunday Gazette email, also set <b>Actions</b> to <b>Read and write</b>. Nothing else.</li>
         <li>Generate, copy the token, and paste it below.</li></ol></details>
       <form data-f="backupOn"><div class="grid2"><div><label class="f">GitHub username</label><input type="text" name="owner" autocapitalize="none" required></div><div><label class="f">Repository</label><input type="text" name="repo" value="the-key-backups" autocapitalize="none" required></div></div>
       <label class="f">Token</label><input type="password" name="token" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="github_pat_…" required>
@@ -922,8 +922,8 @@ Start by asking about whichever of my answers is weakest.`;
       <p class="small" style="margin-top:0">Sundays at 6pm. A one-page edition of your week, printed on GitHub from your encrypted backup and emailed to you.</p>
       ${st && st.installed ? `<p class="small">✅ Installed in <b>${h(c.repo)}</b>.${run ? ` Last run ${new Date(run.at).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${run.test ? ' (test)' : ''}: <b class="${run.conclusion === 'success' ? 'good' : run.conclusion ? 'bad' : ''}">${run.conclusion || run.status}</b>.` : ' No runs yet.'}</p>` : ''}
       <details class="small" ${st && st.installed ? '' : 'open'}><summary>Setup (once)</summary><ol style="padding-left:18px;margin:8px 0;color:#d9d2c0;line-height:1.55">
-        <li>Your backup token needs <b>Workflows</b> and <b>Actions</b> set to <b>Read and write</b> (as well as Contents). Edit it on GitHub if you made it before today.</li>
-        <li>Tap <b>Install</b> below.</li>
+        <li>Your backup token needs <b>Contents</b> and <b>Actions</b> set to <b>Read and write</b>.</li>
+        <li>If the card doesn’t say “Installed”, tap <b>Install</b> (this one also needs <b>Workflows: Read and write</b> on the token).</li>
         <li>Open <a href="${secrets}" target="_blank" rel="noopener">your repo’s Actions secrets</a> and add, as <b>New repository secret</b>:<br><code>BACKUP_PASSPHRASE</code> (your backup passphrase)<br><code>SMTP_USER</code> (your Gmail address)<br><code>SMTP_PASS</code> (a Gmail <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a>, not your normal password)<br><span class="muted">Optional: <code>MAIL_TO</code> to send elsewhere. Not Gmail? Add <code>SMTP_HOST</code> and <code>SMTP_PORT</code> too.</span></li>
         <li>Tap <b>Send a test edition</b>. It arrives in a minute or two.</li></ol></details>
       <div id="wkErr" class="small bad" style="min-height:4px"></div>
