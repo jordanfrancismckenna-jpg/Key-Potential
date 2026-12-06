@@ -66,7 +66,7 @@ function compute(T, backupAt) {
   const sess = S.sessions.filter((s) => inWeek(s.date)), runs = S.runs.filter((r) => inWeek(r.date));
   const gLog = ((S.guitar && S.guitar.log) || []);
   const t = (pred) => ({
-    train: sum(S.sessions.filter((s) => pred(s.date)), (s) => +s.min || 0) + sum(S.runs.filter((r) => pred(r.date)), (r) => +r.min || 0),
+    train: sum(S.sessions.filter((s) => pred(s.date)), (s) => T.sessionMinutes(s)) + sum(S.runs.filter((r) => pred(r.date)), (r) => +r.min || 0),
     study: sum(S.study.log.filter((x) => pred(x.date)), (x) => +x.min || 0),
     guitar: sum(gLog.filter((x) => pred(x.date)), (x) => +x.min || 0),
   });
@@ -75,13 +75,13 @@ function compute(T, backupAt) {
   R.rhythmMin = sum(gLog.filter((x) => inWeek(x.date) && x.src === 'rhythm'), (x) => +x.min || 0);
   R.studyByCourse = {};
   S.study.log.filter((x) => inWeek(x.date)).forEach((x) => { const c = x.course || 'other'; R.studyByCourse[c] = (R.studyByCourse[c] || 0) + (+x.min || 0); });
-  R.perDay = days.map((d) => ({ d, train: sum(S.sessions.filter((s) => s.date === d), (s) => +s.min || 0) + sum(S.runs.filter((r) => r.date === d), (r) => +r.min || 0), study: T.studyMinutes(d), guitar: T.guitarMinutes(d) }));
+  R.perDay = days.map((d) => ({ d, train: sum(S.sessions.filter((s) => s.date === d), (s) => T.sessionMinutes(s)) + sum(S.runs.filter((r) => r.date === d), (r) => +r.min || 0), study: T.studyMinutes(d), guitar: T.guitarMinutes(d) }));
   // training
   R.gymPlanned = R.rings.filter((x) => x.plan.type === 'gym').length;
   R.gymDone = R.rings.filter((x) => x.plan.type === 'gym' && T.sessionsOn(x.d).length).length;
   R.missedGym = R.rings.filter((x) => x.plan.type === 'gym' && !T.sessionsOn(x.d).length && x.d < today).map((x) => x.d);
   R.sessions = sess.length; R.sets = sum(sess, (s) => T.workSets(s).length);
-  R.runs = runs.length; R.km = Math.round(sum(runs, (r) => +r.km || 0) * 10) / 10;
+  R.runs = runs.length; R.km = Math.round(sum(runs, (r) => +r.km || 0) * 10) / 10; R.runMin = sum(runs, (r) => +r.min || 0); R.gymMin = sum(sess, (s) => T.sessionMinutes(s));
   R.prs = [];
   const seen = new Set();
   sess.forEach((s) => s.exercises.forEach((e) => {
@@ -90,10 +90,33 @@ function compute(T, backupAt) {
     if (wk.length && before.length) { const b1 = Math.max(...wk.map((x) => x.best)), b0 = Math.max(...before.map((x) => x.best)); if (b0 > 0 && b1 > b0 + 0.01) R.prs.push({ n: e.name, from: Math.round(b0 * 10) / 10, to: Math.round(b1 * 10) / 10, top: Math.max(...wk.map((x) => x.top)) }); }
   }));
   // nutrition
-  const tg = S.nutrition.targets;
-  const logged = days.filter((d) => T.mealLogs(d).length);
-  const nut = logged.map((d) => T.dayNutrition(d)).filter((n) => !n.unknown);
-  R.nut = { tg, loggedDays: logged.length, days: days.length, kcal: nut.length ? Math.round(sum(nut, (n) => n.kcal) / nut.length) : null, p: nut.length ? Math.round(sum(nut, (n) => n.p) / nut.length) : null, c: nut.length ? Math.round(sum(nut, (n) => n.c) / nut.length) : null, f: nut.length ? Math.round(sum(nut, (n) => n.f) / nut.length) : null, onTarget: nut.filter((n) => Math.abs(n.kcal - tg.kcal) <= 150).length, proteinHit: nut.filter((n) => n.p >= tg.p).length, office: days.filter((d) => T.dayType(d) === 'office').length };
+  // Diet = adherence: an unticked planned meal means something off-plan was eaten (not that a meal was skipped).
+  // Today only counts meals whose time has passed.
+  const nowHM = T.londonNow().time; // the engine's clock (respects --now in tests)
+  let planned = 0, onPlan = 0, perfect = 0, dayCount = 0;
+  const slots = {};
+  days.forEach((d) => {
+    const items = T.mealsPlanned(d).filter((m) => d < today || (m.time || '00:00') <= nowHM);
+    if (!items.length) return;
+    dayCount++;
+    const logs = T.mealLogs(d);
+    let got = 0;
+    items.forEach((m) => {
+      const l = logs.find((x) => x.planned && (x.time === m.time || x.mealId === m.mealId));
+      const v = l ? Math.min(l.portion ?? 1, 1) : 0;
+      got += v;
+      const k = (m.meal && m.meal.name) || m.mealId;
+      (slots[k] = slots[k] || { name: k, time: m.time, n: 0, miss: 0 }).n++;
+      if (v < 1) slots[k].miss++;
+    });
+    planned += items.length; onPlan += got;
+    if (got >= items.length) perfect++;
+  });
+  const missed = Object.values(slots).filter((x) => x.miss).sort((a, b) => b.miss / b.n - a.miss / a.n || b.miss - a.miss);
+  R.nut = { planned, onPlan: Math.round(onPlan * 10) / 10, adherence: planned ? onPlan / planned : null, perfect, dayCount, offPlanMeals: Math.round((planned - onPlan) * 10) / 10, extras: sum(days, (d) => T.mealLogs(d).filter((l) => !l.planned).length), worst: missed[0] || null, tg: S.nutrition.targets };
+  const pd = prevDays.filter((d) => T.mealsPlanned(d).length);
+  const pp = sum(pd, (d) => T.mealsPlanned(d).length), po = sum(pd, (d) => T.dietRing(d).onPlan || 0);
+  R.nut.prevAdherence = pp ? po / pp : null;
   // money
   const sts = T.safeToSpend(today);
   const bank = (S.finance.bank || []).filter((r) => inWeek(r.date));
@@ -107,7 +130,10 @@ function compute(T, backupAt) {
   };
   R.money.nextTotal = Math.round(-sum(R.money.next, (o) => o.amount));
   // academy
-  R.courses = (T.__courses || []).map((c) => ({ id: c.id, title: c.title, min: R.studyByCourse[c.id] || 0, p: T.courseProgress(c.id) })).filter((c) => c.min || c.p.read || c.p.lect);
+  // reading time by book (what you pick in the log), plus course modules only where you've actually started the course
+  const titleOf = (id) => { const c = (T.__courses || []).find((x) => x.id === id); return c ? c.title : id === 'other' || !id ? 'Other reading' : id; };
+  R.books = Object.entries(R.studyByCourse).map(([id, min]) => ({ id, title: titleOf(id), min })).sort((a, b) => b.min - a.min);
+  R.courses = (T.__courses || []).map((c) => ({ id: c.id, title: c.title, p: T.courseProgress(c.id), n: c.weeks.length })).filter((c) => c.p.read || c.p.lect || c.p.ans);
   // guitar & rhythm
   const RH = S.guitar && S.guitar.rhythm;
   R.guitarGoal = (S.guitar && S.guitar.goal) || 30;
@@ -148,12 +174,10 @@ function improvements(T, R) {
     if (R.av[k] >= 0.85) continue;
     const closed = R.av[k + 'Closed'], n = R.av[k + 'Days'];
     if (k === 'workout') out.push({ k, h: 'Show up for the planned sessions', b: `${R.gymDone}/${R.gymPlanned} gym days done${R.missedGym.length ? ` (missed ${R.missedGym.map((d) => DOW[T.weekday(d) === 0 ? 6 : T.weekday(d) - 1]).join(', ')})` : ''}. Pack the bag the night before and treat the session time as an appointment. On a bad day, do the first two exercises only — a partial ring beats an empty one.`, score: R.av[k] });
-    if (k === 'diet') out.push({ k, h: R.nut.loggedDays < R.nut.days ? 'Log every meal, every day' : 'Eat the plan as written', b: `Diet ring averaged ${pct(R.av[k])} (${closed}/${n} days closed); meals logged on ${R.nut.loggedDays}/${R.nut.days} days. Tap “Ate as planned” straight after dinner — it takes two seconds and keeps the record honest.`, score: R.av[k] });
+    if (k === 'diet') out.push({ k, h: 'Stick to the plan', b: `You stuck to the plan for ${pct(R.nut.adherence)} of meals this week (${R.nut.offPlanMeals} off-plan).${R.nut.worst ? ` The one that slips most is ${R.nut.worst.time ? R.nut.worst.time + ' ' : ''}${R.nut.worst.name} (${R.nut.worst.miss} of ${R.nut.worst.n}). Prepare it in advance or have it ready before you get hungry, so the plan is the easy option.` : ''}`, score: R.av[k] });
     if (k === 'reading') { const avg = Math.round(R.time.study / Math.max(1, R.days.length)); out.push({ k, h: 'Protect the reading half-hour', b: `Reading averaged ${avg} min a day against a ${S.settings.readingGoalMin || 30}-minute goal (${closed}/${n} days closed). Anchor it to something fixed — straight after dinner at 18:30 — and start with ten minutes; it usually becomes thirty.`, score: R.av[k] }); }
     if (k === 'guitar') out.push({ k, h: 'Little and often on the guitar', b: `${R.guitarDays}/${R.days.length} days at the ${R.guitarGoal}-minute goal (${hm(R.time.guitar)} in total). Leave the guitar out of its case and open the Rhythm Trainer’s daily challenge — it is seven minutes, start to finish.`, score: R.av[k] });
   }
-  if (R.nut.p != null && R.nut.p < R.nut.tg.p - 15) out.push({ k: 'diet', h: 'Protein is short', b: `You averaged ${R.nut.p} g against ${R.nut.tg.p} g on logged days. The plan already covers it when eaten in full — the gap is usually a skipped or half-eaten meal.`, score: R.nut.p / R.nut.tg.p });
-  if (R.nut.kcal != null && Math.abs(R.nut.kcal - R.nut.tg.kcal) > 200) out.push({ k: 'diet', h: R.nut.kcal < R.nut.tg.kcal ? 'Calories under target' : 'Calories over target', b: `Average ${R.nut.kcal.toLocaleString('en-GB')} kcal vs ${R.nut.tg.kcal.toLocaleString('en-GB')} target. ${R.nut.kcal < R.nut.tg.kcal ? 'Under-eating stalls strength and recovery — finish the planned meals before adding extras.' : 'Check portion sizes on the batch-cooked meals.'}`, score: 0.5 });
   if (R.money.sts && R.money.sts.perDay < 10) out.push({ k: 'money', h: 'Money is tight until payday', b: `Safe to spend is ${gbp(R.money.sts.safe)} (${gbp(R.money.sts.perDay)} a day) until ${fmtD(R.money.sts.payday)}. Lowest projected point ${gbp(R.money.sts.lowest)} on ${fmtD(R.money.sts.lowestDate)}.`, score: 0.3 });
   if (R.rhythm && R.rhythm.weak && R.rhythm.weak.score < 0.65) out.push({ k: 'guitar', h: `Rhythm: work on ${R.rhythm.weak.cat}`, b: `Your weakest rhythm area scores ${pct(R.rhythm.weak.score)}. The trainer is already serving it more often; slow it to ${Math.max(50, (R.rhythm.comfort || 70) - 10)} BPM and count out loud.`, score: R.rhythm.weak.score + 0.3 });
   return out.sort((a, b) => a.score - b.score).slice(0, 3);
@@ -163,6 +187,8 @@ function wins(T, R) {
   if (R.allClosed) w.push(`All rings closed on ${R.allClosed} day${R.allClosed > 1 ? 's' : ''}`);
   T.RING_KEYS.forEach((k) => { if (R.av[k] != null && R.pv[k] != null && R.av[k] - R.pv[k] >= 0.1) w.push(`${RING[k]} up ${Math.round((R.av[k] - R.pv[k]) * 100)} points on last week`); });
   R.prs.slice(0, 3).forEach((p) => w.push(`New best: ${p.n} (est. 1RM ${p.from} → ${p.to} kg)`));
+  if (R.nut.perfect) w.push(`On plan all day on ${R.nut.perfect} day${R.nut.perfect > 1 ? 's' : ''}`);
+  if (R.nut.adherence != null && R.nut.prevAdherence != null && R.nut.adherence - R.nut.prevAdherence >= 0.1) w.push(`Diet adherence up ${Math.round((R.nut.adherence - R.nut.prevAdherence) * 100)} points`);
   if (R.km) w.push(`${R.km} km run`);
   if (R.time.total > R.prevTime.total && R.prevTime.total) w.push(`${hm(R.time.total - R.prevTime.total)} more practice than last week`);
   if (R.rhythm && R.rhythm.daily) w.push(`${R.rhythm.daily} daily rhythm challenge${R.rhythm.daily > 1 ? 's' : ''}`);
@@ -212,17 +238,17 @@ function render(R) {
   const kv = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows.filter(Boolean).map(([k, v]) => `<tr><td style="font-family:${serif};font-size:13px;color:${ink};padding:3px 0">${k}</td><td align="right" style="font-family:${sans};font-size:12.5px;color:${ink};padding:3px 0"><b>${v}</b></td></tr>`).join('')}</table>`;
 
   const training = kv([
-    ['Gym days', `${R.gymDone} / ${R.gymPlanned}`],
+    ['Gym sessions', `${R.gymDone} / ${R.gymPlanned} · ${hm(R.gymMin)}`],
     ['Working sets', R.sets],
-    R.runs ? ['Runs', `${R.runs} · ${R.km} km`] : ['Runs', '0'],
+    R.runs ? ['Runs', `${R.runs} · ${hm(R.runMin)}${R.km ? ` · ${R.km} km` : ''}`] : ['Runs', '0'],
+    ['Total training', hm(R.gymMin + R.runMin)],
   ]) + (R.prs.length ? small('New bests: ' + R.prs.slice(0, 4).map((p) => `${esc(p.n)} ${p.top} kg`).join(' · ')) : '');
   const n = R.nut;
-  const diet = n.loggedDays ? kv([
-    ['Days logged', `${n.loggedDays} / ${n.days}`],
-    ['Avg calories', n.kcal != null ? `${n.kcal.toLocaleString('en-GB')} / ${n.tg.kcal.toLocaleString('en-GB')}` : '—'],
-    ['Avg protein', n.p != null ? `${n.p} / ${n.tg.p} g` : '—'],
-    ['Within 150 kcal', `${n.onTarget} day${n.onTarget === 1 ? '' : 's'}`],
-  ]) : P('No meals logged this week.', `color:${faint}`);
+  const diet = n.planned ? kv([
+    ['Stuck to the plan', `${pct(n.adherence)}${n.prevAdherence != null ? ` <span style="font-weight:400;color:${faint}">(last wk ${pct(n.prevAdherence)})</span>` : ''}`],
+    ['Meals on plan', `${n.onPlan} / ${n.planned}`],
+    ['Fully on-plan days', `${n.perfect} / ${n.dayCount}`],
+  ]) + (n.worst ? small(`Slips most: ${esc(n.worst.time ? n.worst.time + ' · ' : '')}${esc(n.worst.name)} (${n.worst.miss}/${n.worst.n}).`) : small('Every planned meal eaten as written.')) : P('No meal plan this week.', `color:${faint}`);
   const m = R.money;
   const money = (m.hasAnchor && m.sts ? kv([
     ['Safe to spend', `${gbp(m.sts.safe)}`],
@@ -232,7 +258,8 @@ function render(R) {
   ]) : P('Add a current bank balance in Finance to see safe-to-spend.', `color:${faint}`))
     + (m.next.length ? small(`Due next 7 days: ${m.next.slice(0, 6).map((o) => `${esc(o.name)} ${gbp(-o.amount)} (${fmtD(o.date)})`).join(' · ')}${m.next.length > 6 ? ` · +${m.next.length - 6} more` : ''} — <b>${gbp(m.nextTotal)}</b> in total.`) : small('No bills due in the next 7 days.'))
     + (m.bankRows === 0 && m.lastImport ? small(`Last bank import: ${fmtD(m.lastImport)}.`) : '');
-  const academy = R.courses.length ? kv(R.courses.map((c) => [esc(c.title), `${c.min ? hm(c.min) + ' · ' : ''}${Math.round(c.p.pct * 100)}% read`])) : P('No study logged yet.', `color:${faint}`);
+  const academy = (R.books.length ? kv(R.books.map((b) => [`<i>${esc(b.title)}</i>`, hm(b.min)])) : P('No reading logged this week.', `color:${faint}`))
+    + (R.courses.length ? small('Courses: ' + R.courses.map((c) => `${esc(c.title)} ${c.p.done}/${c.n} modules`).join(' · ')) : '');
   const guitar = kv([
     ['Days at goal', `${R.guitarDays} / ${R.days.length}`],
     R.rhythmMin ? ['Rhythm Trainer', hm(R.rhythmMin)] : null,
@@ -262,7 +289,7 @@ function render(R) {
   ${H('Where to Improve', 'border-bottom:2px solid ' + rule)}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${improve}</table>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(H('Training') + training, 0, 12)}${col(H('Diet') + diet, 12, 0)}</tr></table>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(H('The Exchequer') + money, 0, 12)}${col(H('The Academy') + academy + H('Guitar') + guitar, 12, 0)}</tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(H('The Exchequer') + money, 0, 12)}${col(H('The Reading Room') + academy + H('Guitar') + guitar, 12, 0)}</tr></table>
   ${H('The Week Ahead')}${ahead}
   ${R.focusNext || R.focusThis ? `${H('Your Focus')}${R.focusThis ? P(`This week you said: <i>“${esc(R.focusThis)}”</i>`) : ''}${R.focusNext ? P(`Next week: <b>“${esc(R.focusNext)}”</b>`) : P('Set next week’s focus in Close the day → Week in review.', `color:${faint}`)}` : ''}
   ${R.quote ? `<div style="border-top:1px solid ${rule};border-bottom:1px solid ${rule};margin-top:16px;padding:12px 6px;text-align:center"><div style="font-family:${serif};font-size:16px;font-style:italic;line-height:1.45;color:${ink}">“${esc(R.quote.text || R.quote.q || '')}”</div>${R.quote.by || R.quote.a ? `<div style="font-family:${sans};font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${faint};margin-top:6px">— ${esc(R.quote.by || R.quote.a)}</div>` : ''}</div>` : ''}

@@ -73,6 +73,8 @@
   const sessionsOn = (d) => S.sessions.filter((s) => s.date === d);
   const runsOn = (d) => S.runs.filter((r) => r.date === d);
   const workSets = (sess) => sess.exercises.flatMap((e) => e.sets.filter((x) => x.done && !x.warmup));
+  /* A gym session counts as your usual length (Settings, default 60 min) unless you typed a different duration. */
+  const sessionMinutes = (sess) => (+sess.min > 0 ? +sess.min : workSets(sess).length ? (+S.settings.gymSessionMin || 60) : 0);
   function plannedSetCount(t) { return t ? t.exercises.reduce((a, e) => a + e.sets.length, 0) : 0; }
   const e1rm = (w, r) => (w > 0 && r > 0 ? w * (1 + Math.min(r, 15) / 30) : 0); // Epley, capped at 15 reps
 
@@ -135,7 +137,7 @@
     const sessions = sessionsOn(d), runs = runsOn(d);
     const sets = sessions.reduce((a, s) => a + workSets(s).length, 0);
     const runMin = runs.reduce((a, r) => a + (+r.min || 0), 0);
-    const sessMin = sessions.reduce((a, s) => a + (+s.min || 0), 0);
+    const sessMin = sessions.reduce((a, s) => a + sessionMinutes(s), 0);
     let pct = 0, detail = '';
     if (plan.type === 'gym') {
       const planned = plannedSetCount(tpl(plan.templateId)) || 12;
@@ -160,14 +162,14 @@
     if (d > today()) return { pct: null, state: 'future' };
     const planned = mealsPlanned(d).length || 1;
     const logs = mealLogs(d);
-    if (!logs.length) return { pct: 0, state: 'unlogged', detail: 'No meals logged' };
-    const done = logs.reduce((a, l) => a + Math.min(l.portion ?? 1, 1), 0);
-    const pct = clamp(done / planned);
+    if (!logs.length) return { pct: 0, state: 'unlogged', detail: 'Nothing ticked: off plan', onPlan: 0, offPlan: 0, planned };
+    // the ring measures how closely you stuck to the plan: only planned meals you ticked count; off-plan food never adds to it
+    const onPlan = Math.min(planned, logs.filter((l) => l.planned).reduce((a, l) => a + Math.min(l.portion ?? 1, 1), 0));
+    const offPlan = logs.filter((l) => !l.planned).length;
+    const pct = clamp(onPlan / planned);
     const n = dayNutrition(d);
-    const tgt = S.nutrition.targets.kcal;
-    let detail = `${logs.length}/${planned} meals`;
-    if (!n.unknown && tgt) detail += ` · ${n.kcal} / ${tgt} kcal`;
-    return { pct, state: pct >= 1 ? 'done' : 'partial', detail, kcal: n.kcal };
+    const detail = `${Math.round(onPlan * 10) / 10}/${planned} meals on plan${offPlan ? ` · ${offPlan} off-plan` : ''}`;
+    return { pct, state: pct >= 1 ? 'done' : 'partial', detail, kcal: n.kcal, onPlan, offPlan, planned };
   }
   function studyMinutes(d) { return S.study.log.filter((x) => x.date === d).reduce((a, x) => a + (+x.min || 0), 0); }
   function readingRing(d) {
@@ -623,7 +625,7 @@
 
   window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, weeklyInstall, weeklyTest, weeklyStatus, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
     load, save, resetAll, importData, get S() { return S; },
-    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, plannedSetCount, e1rm, exerciseHistory, suggestNext,
+    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, plannedSetCount, e1rm, exerciseHistory, suggestNext,
     dayType, meal, mealsPlanned, mealLogs, dayNutrition,
     workoutRing, dietRing, readingRing, guitarRing, guitarMinutes, RING_KEYS, rings, ringAverages, studyMinutes,
     occurrences, undated, nextPayday, safeToSpend, latestAnchor, projectedBalance, forecastSeries, monthlySummary,
