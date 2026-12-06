@@ -904,13 +904,32 @@ Start by asking about whichever of my answers is weakest.`;
         <li>On GitHub, create a new <b>Private</b> repository called <code>the-key-backups</code> (tick "Add a README").</li>
         <li>Go to <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
         <li>Name it "The Key backups", set expiry to 1 year, choose <b>Only select repositories → the-key-backups</b>.</li>
-        <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else.</li>
+        <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. For the Sunday Gazette email, also set <b>Workflows</b> and <b>Actions</b> to <b>Read and write</b>. Nothing else.</li>
         <li>Generate, copy the token, and paste it below.</li></ol></details>
       <form data-f="backupOn"><div class="grid2"><div><label class="f">GitHub username</label><input type="text" name="owner" autocapitalize="none" required></div><div><label class="f">Repository</label><input type="text" name="repo" value="the-key-backups" autocapitalize="none" required></div></div>
       <label class="f">Token</label><input type="password" name="token" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="github_pat_…" required>
       <label class="f">Passphrase (use your The Key passphrase)</label><input type="password" name="pass" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       <div id="bkErr" class="small bad" style="min-height:18px;margin-top:8px"></div><button class="btn primary block">Turn on backups</button></form>
       <p class="tiny muted">The token is stored only on this phone and is never included in exports. It can only touch that one repository.</p>`;
+  }
+  function weeklyCard() {
+    const c = T.syncCfg(), w = ui.weekly || {};
+    if (!c || !c.enabled) return `<div class="card"><h3>📰 Weekly Gazette email</h3><p class="small muted" style="margin-top:0">Every Sunday at 6pm: a one-page edition of your week (rings, time spent, where to improve, money, the week ahead). Turn on cloud backup above first; the edition is printed from it.</p></div>`;
+    if (!ui.weekly && navigator.onLine) { ui.weekly = { busy: true }; T.weeklyStatus().then((x) => { ui.weekly = { status: x }; if (route().name === 'settings' && !ui.sheet) render(); }).catch(() => { ui.weekly = {}; }); }
+    const st = w.status, run = st && st.run;
+    const secrets = `https://github.com/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/settings/secrets/actions`;
+    return `<div class="card"><h3>📰 Weekly Gazette email</h3>
+      <p class="small" style="margin-top:0">Sundays at 6pm. A one-page edition of your week, printed on GitHub from your encrypted backup and emailed to you.</p>
+      ${st && st.installed ? `<p class="small">✅ Installed in <b>${h(c.repo)}</b>.${run ? ` Last run ${new Date(run.at).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${run.test ? ' (test)' : ''}: <b class="${run.conclusion === 'success' ? 'good' : run.conclusion ? 'bad' : ''}">${run.conclusion || run.status}</b>.` : ' No runs yet.'}</p>` : ''}
+      <details class="small" ${st && st.installed ? '' : 'open'}><summary>Setup (once)</summary><ol style="padding-left:18px;margin:8px 0;color:#d9d2c0;line-height:1.55">
+        <li>Your backup token needs <b>Workflows</b> and <b>Actions</b> set to <b>Read and write</b> (as well as Contents). Edit it on GitHub if you made it before today.</li>
+        <li>Tap <b>Install</b> below.</li>
+        <li>Open <a href="${secrets}" target="_blank" rel="noopener">your repo’s Actions secrets</a> and add, as <b>New repository secret</b>:<br><code>BACKUP_PASSPHRASE</code> (your backup passphrase)<br><code>SMTP_USER</code> (your Gmail address)<br><code>SMTP_PASS</code> (a Gmail <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a>, not your normal password)<br><span class="muted">Optional: <code>MAIL_TO</code> to send elsewhere. Not Gmail? Add <code>SMTP_HOST</code> and <code>SMTP_PORT</code> too.</span></li>
+        <li>Tap <b>Send a test edition</b>. It arrives in a minute or two.</li></ol></details>
+      <div id="wkErr" class="small bad" style="min-height:4px"></div>
+      <div class="row" style="gap:8px;margin-top:6px"><button class="btn grow ${st && st.installed ? 'ghost' : 'primary'}" data-a="weeklyInstall">${st && st.installed ? 'Reinstall' : 'Install'}</button><button class="btn grow ${st && st.installed ? 'primary' : 'ghost'}" data-a="weeklyTest">Send a test edition</button></div>
+      <button class="btn ghost block sm" style="margin-top:8px" data-a="weeklyRefresh">${w.busy ? 'Checking…' : 'Check status'}</button>
+      <p class="tiny muted">Your passphrase and email password are stored as encrypted GitHub secrets, never in the app or the code. The run log never prints your data.</p></div>`;
   }
   function sheetRestore() {
     return `<div class="row between"><h2>Restore from cloud backup</h2><button class="icon-btn" data-a="closeSheet">${icon.x}</button></div><p class="small muted">Use this on a new phone. It replaces the data on this device with your latest backup.</p>
@@ -941,8 +960,9 @@ Start by asking about whichever of my answers is weakest.`;
       <div class="card"><h3>Install on your phone</h3>${standalone ? '<p class="good small">✓ Running as an installed app.</p>' : `<p class="small" style="margin-top:0"><b>iPhone (Safari):</b> Share button → <i>Add to Home Screen</i>.<br><b>Android (Chrome):</b> ⋮ menu → <i>Install app</i> / <i>Add to Home screen</i>.</p>`}<p class="tiny muted">Requires The Key to be served over HTTPS (see README for a free 2-minute deploy).</p></div>
       <div class="card"><h3>Personal setup</h3><p class="small muted" style="margin-top:0">${S.settings.unlocked ? `Unlocked on ${T.fmtDate(S.settings.unlocked)}. Your edits since then live only on this device — keep backups.` : 'Your routine, meal plan, bills, lock-in and quotes are stored encrypted on the site. Unlock them with your passphrase.'}</p><button class="btn block" data-a="startUnlock">${S.settings.unlocked ? 'Re-load setup from encrypted file' : 'Unlock personal setup'}</button></div>
       ${(() => { const c = T.syncCfg(); return `<div class="card"><h3>🔒 Encrypted backup</h3>${c && c.enabled ? `<p class="small" style="margin-top:0">Backing up to <b>${h(c.owner)}/${h(c.repo)}</b> (private). ${c.last ? `Last backup ${new Date(c.last).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'No backup yet.'}${c.lastErr ? `<br><span class="bad">Last attempt failed: ${h(c.lastErr)}</span>` : ''}</p><p class="tiny muted">Backs up automatically every 6 hours when something has changed, and keeps one dated copy per day.</p><div class="row" style="gap:8px"><button class="btn grow" data-a="backupNow">Back up now</button><button class="btn danger" data-a="backupOff">Turn off</button></div>` : `<p class="small muted" style="margin-top:0">Your logs currently live only on this phone. Turn on automatic encrypted backups to your private GitHub so you can restore everything on any device.</p><button class="btn primary block" data-a="backupSetup">Set up cloud backup</button>`}<div class="row" style="gap:8px;margin-top:10px"><button class="btn grow ghost" data-a="fileBackupSheet">Save encrypted file</button><button class="btn grow ghost" data-a="restoreSheet">Restore from cloud</button></div></div>`; })()}
+      ${weeklyCard()}
       <div class="card"><h3>Your data</h3><p class="small muted" style="margin-top:0">Everything is stored privately on this device only — nothing is sent anywhere. Back up regularly, and use the backup file to move to a new phone.</p><div class="stack"><button class="btn block" data-a="exportData">Export backup (.json)</button><label class="btn block ghost" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-c="importData" style="display:none"></label><button class="btn danger block" data-a="wipe">Delete all data</button></div></div>
-      <p class="tiny muted" style="text-align:center">The Key · v2.3 · local-first · ${h(S.settings.tagline)}</p>`;
+      <p class="tiny muted" style="text-align:center">The Key · v2.4 · local-first · ${h(S.settings.tagline)}</p>`;
   }
 
   /* ---------- UNLOCK ---------- */
@@ -1149,6 +1169,9 @@ Start by asking about whichever of my answers is weakest.`;
     togglePass: (el) => { const i = document.getElementById('pp'); if (i) i.type = i.type === 'password' ? 'text' : 'password'; },
     skipUnlock: () => { ui.unlock = false; S.settings.unlockSkipped = true; save(); render(); },
     startUnlock: () => { ui.unlock = true; render(); },
+    weeklyInstall: async () => { const e = () => document.getElementById('wkErr'); try { e().textContent = 'Installing…'; await T.weeklyInstall(); ui.weekly = { status: await T.weeklyStatus() }; toast('Weekly Gazette installed'); render(); } catch (x) { if (e()) e().textContent = x.message; } },
+    weeklyTest: async () => { const e = () => document.getElementById('wkErr'); try { e().textContent = 'Backing up and sending…'; await T.weeklyTest(); toast('Test edition on its way, about 2 minutes'); e().textContent = ''; setTimeout(async () => { ui.weekly = { status: await T.weeklyStatus() }; if (route().name === 'settings') render(); }, 8000); } catch (x) { if (e()) e().textContent = x.message; } },
+    weeklyRefresh: async () => { ui.weekly = { ...(ui.weekly || {}), busy: true }; render(); try { ui.weekly = { status: await T.weeklyStatus() }; } catch (x) { ui.weekly = {}; } render(); },
     exportData: () => { T.download(`the-key-backup-${T.today()}.json`, JSON.stringify(S, null, 2)); toast('Backup downloaded'); },
     wipe: () => { const v = prompt('This permanently deletes all your data on this device. Type DELETE to confirm.'); if (v === 'DELETE') { T.resetAll(); S = T.S; location.hash = '#/home'; render(); toast('All data deleted'); } },
   };
@@ -1311,7 +1334,8 @@ Start by asking about whichever of my answers is weakest.`;
   async function checkUpdate() { if (!S.settings.unlocked || ui.unlock) return; const hd = await T.personalHeader(); if (hd && hd.rev > (S.settings.personalRev || 0)) { ui.update = hd; if (!ui.sheet) render(); } }
   setTimeout(checkUpdate, 1200);
   setTimeout(() => T.maybeAutoBackup(), 4000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) T.maybeAutoBackup(); });
+  // closing the app backs up any new logs (at most every 10 min), so Sunday's emailed Gazette is current
+  document.addEventListener('visibilitychange', () => { if (document.hidden) T.maybeAutoBackup(10 * 60e3); });
   if (!location.hash) location.hash = '#/home';
   render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

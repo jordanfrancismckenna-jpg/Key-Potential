@@ -520,11 +520,39 @@
       return true;
     } catch (e) { setSyncCfg({ ...cfg, lastErr: e.message, lastTry: Date.now() }); throw e; }
   }
-  async function maybeAutoBackup() {
+  async function maybeAutoBackup(minGap = 6 * 3600e3) {
     const cfg = syncCfg(); if (!cfg || !cfg.enabled || !navigator.onLine) return false;
-    if (Date.now() - (cfg.last || 0) < 6 * 3600e3 || cfg.lastHash === stateHash()) return false;
+    if (Date.now() - (cfg.last || 0) < minGap || cfg.lastHash === stateHash()) return false;
     if (cfg.lastTry && Date.now() - cfg.lastTry < 30 * 60e3 && cfg.lastErr) return false;
     try { await backupNow(); return true; } catch (e) { return false; }
+  }
+  /* Weekly Gazette email: a GitHub Actions workflow in your private backup repo (needs token permissions Workflows + Actions: read & write) */
+  const WF = '.github/workflows/weekly-gazette.yml';
+  async function weeklyInstall() {
+    const cfg = syncCfg(); if (!cfg || !cfg.enabled) throw new Error('Turn on cloud backup first.');
+    const r = await fetch('weekly/weekly-gazette.yml', { cache: 'no-store' }); if (!r.ok) throw new Error('Could not load the workflow file.');
+    const yml = await r.text();
+    const cur = await gh(cfg, `/contents/${WF}`, { allow404: true });
+    try {
+      await gh(cfg, `/contents/${WF}`, { method: 'PUT', body: JSON.stringify({ message: 'Install the weekly Gazette email', content: u8b64(new TextEncoder().encode(yml)), ...(cur && cur.sha ? { sha: cur.sha } : {}) }) });
+    } catch (e) { if (/403|404|permission/i.test(e.message)) throw new Error('Your token needs two more permissions: Workflows → Read and write, and Actions → Read and write. Edit the token on GitHub, then try again.'); throw e; }
+    setSyncCfg({ ...syncCfg(), weekly: { installed: Date.now() } });
+    return true;
+  }
+  async function weeklyTest() {
+    const cfg = syncCfg(); if (!cfg) throw new Error('Turn on cloud backup first.');
+    await backupNow().catch(() => {});
+    const r = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/actions/workflows/weekly-gazette.yml/dispatches`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: JSON.stringify({ ref: 'main', inputs: { note: 'test' } }) });
+    if (r.status === 422) { const r2 = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}`, { headers: { Authorization: `Bearer ${cfg.token}` } }); const j = r2.ok ? await r2.json() : {}; if (j.default_branch && j.default_branch !== 'main') { const r3 = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/actions/workflows/weekly-gazette.yml/dispatches`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ ref: j.default_branch }) }); if (r3.ok) return true; } }
+    if (!r.ok) throw new Error(r.status === 403 ? 'The token needs Actions → Read and write.' : r.status === 404 ? 'Weekly email isn’t installed yet (or the token can’t see Actions).' : 'GitHub error ' + r.status);
+    return true;
+  }
+  async function weeklyStatus() {
+    const cfg = syncCfg(); if (!cfg) return null;
+    const j = await gh(cfg, '/actions/workflows/weekly-gazette.yml/runs?per_page=5', { allow404: true }).catch(() => null);
+    if (!j) return { installed: false };
+    const run = (j.workflow_runs || []).find((r) => r.conclusion !== 'skipped') || null;
+    return { installed: true, run: run && { status: run.status, conclusion: run.conclusion, at: run.created_at, url: run.html_url, test: run.event === 'workflow_dispatch' } };
   }
   function disableBackup() { setSyncCfg(null); return kvSet('backupKey', undefined); }
   async function restoreFromGitHub({ owner, repo, token, pass }) {
@@ -593,7 +621,7 @@
     return S;
   }
 
-  window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
+  window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, weeklyInstall, weeklyTest, weeklyStatus, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
     load, save, resetAll, importData, get S() { return S; },
     currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, plannedSetCount, e1rm, exerciseHistory, suggestNext,
     dayType, meal, mealsPlanned, mealLogs, dayNutrition,

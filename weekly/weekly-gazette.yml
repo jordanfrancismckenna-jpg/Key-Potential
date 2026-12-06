@@ -1,0 +1,59 @@
+# The McKenna Gazette — Weekly Edition
+# Installed into your private backup repository by The Key (Settings → Weekly Gazette email).
+# Every Sunday at 6pm UK time it decrypts backups/latest.json, prints the week, and emails it to you.
+# Secrets used (Settings → Secrets and variables → Actions): BACKUP_PASSPHRASE, SMTP_USER, SMTP_PASS,
+# and optionally MAIL_TO, SMTP_HOST, SMTP_PORT.
+name: Weekly Gazette
+
+on:
+  schedule:
+    # GitHub runs schedules in UTC. Both are listed so 6pm stays 6pm through the clock changes;
+    # the script keeps only the one that is 17:40 in London, then waits until 18:00 to send.
+    - cron: '40 16 * * 0'
+    - cron: '40 17 * * 0'
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'Send a test edition now'
+        required: false
+        default: 'test'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-gazette
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Your backups
+        uses: actions/checkout@v4
+        with:
+          path: vault
+      - name: The Key (report code)
+        uses: actions/checkout@v4
+        with:
+          repository: jordanfrancismckenna-jpg/Key-Potential
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install mailer
+        working-directory: app/weekly
+        run: npm install --no-save --no-audit --no-fund nodemailer@6.9.16 >/dev/null
+      - name: Print and send this week's edition
+        working-directory: app/weekly
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          TRIGGER: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: node send.js ../../vault/backups/latest.json
