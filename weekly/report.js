@@ -124,9 +124,9 @@ function compute(T, backupAt) {
   R.cycle = T.cycleInfo(today);
   R.focusThis = (S.weekly || {})[ws] || null;
   R.focusNext = (S.weekly || {})[T.addDays(ws, 7)] || null;
-  const Q = S.myQuotes || [];
   const wkNo = Math.floor(Date.parse(ws + 'T12:00:00Z') / (7 * 864e5));
-  R.quote = Q.length ? Q[wkNo % Q.length] : null;
+  // the closing quote alternates week by week between these two
+  R.quote = [{ text: 'Achievements are expressions of your Character rather than evidence of your worth.' }, { text: 'Abundance favors the persistent, not the deserving.' }][wkNo % 2];
   R.issue = wkNo - Math.floor(Date.parse((S.settings.trackingSince || ws) + 'T12:00:00Z') / (7 * 864e5)) + 1;
   // week ahead
   R.ahead = T.range(T.addDays(today, 1), T.addDays(today, 7)).map((d) => {
