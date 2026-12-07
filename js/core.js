@@ -64,8 +64,11 @@
 
   /* ---------- training helpers ---------- */
   const tpl = (id) => S.templates.find((t) => t.id === id);
+  /* Free training (default): no fixed workout days — whatever you log fills the ring; logging Rest closes it in green; nothing logged stays blank. */
+  const freeMode = () => S.settings.freeTraining !== false;
   function planFor(d) {
     const st = S.dayStatus[d];
+    if (freeMode()) return st === 'rest' || st === 'ill' ? { type: 'rest', status: st, label: st === 'ill' ? 'Unwell — recovery day' : 'Rest day' } : { type: 'free' };
     const p = S.schedule[weekday(d)] || { type: 'rest' };
     if (st === 'rest' || st === 'ill') return { type: 'rest', status: st, label: st === 'ill' ? 'Unwell — recovery day' : 'Planned rest' };
     return p;
@@ -161,6 +164,17 @@
     const runMin = runs.reduce((a, r) => a + (+r.min || 0), 0);
     const sessMin = sessions.reduce((a, s) => a + sessionMinutes(s), 0);
     let pct = 0, detail = '';
+    if (freeMode()) {
+      const done = sessions.filter((ss) => workSets(ss).length);
+      if (done.length || runMin) {
+        pct = clamp(done.reduce((a, ss) => a + workSets(ss).length / (plannedSetCount(tpl(ss.templateId)) || 12), 0) + runMin / (S.settings.runDefaultMin || 30));
+        detail = [...done.map((ss) => `${ss.name} · ${workSets(ss).length} sets`), ...runs.map((r) => `${r.type || 'Run'} · ${r.min} min`)].join(' + ');
+        return { pct, state: pct >= 1 ? 'done' : 'partial', detail };
+      }
+      if (plan.status === 'rest') return { pct: 1, state: 'done', rest: true, detail: 'Rest day' };
+      if (plan.status === 'ill') return { pct: null, state: 'rest', detail: 'Unwell — recovery' };
+      return { pct: 0, state: 'unlogged', detail: 'Nothing logged' };
+    }
     if (plan.type === 'gym') {
       const planned = plannedSetCount(tpl(plan.templateId)) || 12;
       pct = clamp(sets / planned);
@@ -647,7 +661,7 @@
 
   window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, weeklyInstall, weeklyTest, weeklyStatus, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
     load, save, resetAll, importData, get S() { return S; },
-    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, movedFor, weekSwaps, plannedSetCount, e1rm, exerciseHistory, suggestNext,
+    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, movedFor, weekSwaps, freeMode, plannedSetCount, e1rm, exerciseHistory, suggestNext,
     dayType, meal, mealsPlanned, mealLogs, dayNutrition,
     workoutRing, dietRing, readingRing, guitarRing, guitarMinutes, RING_KEYS, rings, ringAverages, studyMinutes,
     occurrences, undated, nextPayday, safeToSpend, latestAnchor, projectedBalance, forecastSeries, monthlySummary,

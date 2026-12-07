@@ -82,6 +82,9 @@ function compute(T, backupAt) {
   const gymOk = (d) => T.sessionsOn(d).some((ss) => T.workSets(ss).length) || !!T.movedFor(d);
   R.gymDone = R.rings.filter((x) => x.plan.type === 'gym' && gymOk(x.d)).length;
   R.missedGym = R.rings.filter((x) => x.plan.type === 'gym' && !gymOk(x.d) && x.d < today).map((x) => x.d);
+  R.free = !!(T.freeMode && T.freeMode());
+  R.restDays = R.rings.filter((x) => x.r.workout.rest).length;
+  R.blankTrain = R.rings.filter((x) => x.d < today && x.r.workout.state === 'unlogged').length;
   R.movedGym = R.rings.filter((x) => x.plan.type === 'gym' && T.movedFor(x.d)).map((x) => ({ planned: x.d, done: T.movedFor(x.d).date, name: T.movedFor(x.d).name }));
   R.sessions = sess.filter((ss) => T.workSets(ss).length).length;
   R.sets = sum(sess, (s) => T.workSets(s).length);
@@ -162,6 +165,7 @@ function compute(T, backupAt) {
   R.ahead = T.range(T.addDays(today, 1), T.addDays(today, 7)).map((d) => {
     const p = T.planFor(d);
     const tpl = p.templateId ? T.tpl(p.templateId) : null;
+    if (T.freeMode && T.freeMode()) return { d, train: '', diet: T.dayType(d) === 'office' ? 'Office' : 'Home', bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
     return { d, train: p.type === 'gym' ? (tpl ? tpl.name : 'Gym') : p.type === 'run' ? `Run${p.target ? ` ${p.target} min` : ''}${p.optional ? ' (optional)' : ''}` : 'Rest', diet: T.dayType(d) === 'office' ? 'Office' : 'Home', bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
   });
   R.improve = improvements(T, R);
@@ -177,7 +181,8 @@ function improvements(T, R) {
   for (const k of order) {
     if (R.av[k] >= 0.85) continue;
     const closed = R.av[k + 'Closed'], n = R.av[k + 'Days'];
-    if (k === 'workout' && R.gymDone >= R.gymPlanned) out.push({ k, h: 'Finish every planned set', b: `All ${R.gymPlanned} gym sessions done${R.movedGym.length ? ` (${R.movedGym.map((m) => `${m.name} moved to ${DOW[T.weekday(m.done) === 0 ? 6 : T.weekday(m.done) - 1]}`).join(', ')})` : ''}, but the training ring averaged ${pct(R.av[k])}: some planned working sets weren't ticked. Tick each set as you finish it, or trim the template to what you really do.`, score: R.av[k] });
+    if (k === 'workout' && R.free) { if (R.blankTrain) out.push({ k, h: 'Log every day, even rest', b: `${R.blankTrain} day${R.blankTrain > 1 ? 's were' : ' was'} left blank this week. If it was a rest day, tap Rest on the Today tab: it closes the ring and keeps the record honest. If it wasn’t, a short session or a 30-minute run still fills it.`, score: R.av[k] }); else out.push({ k, h: 'Finish the sessions you start', b: `Training averaged ${pct(R.av[k])}: some sessions had sets left unticked. Tick each set as you finish it, or trim the template to what you really do.`, score: R.av[k] }); }
+    else if (k === 'workout' && R.gymDone >= R.gymPlanned) out.push({ k, h: 'Finish every planned set', b: `All ${R.gymPlanned} gym sessions done${R.movedGym.length ? ` (${R.movedGym.map((m) => `${m.name} moved to ${DOW[T.weekday(m.done) === 0 ? 6 : T.weekday(m.done) - 1]}`).join(', ')})` : ''}, but the training ring averaged ${pct(R.av[k])}: some planned working sets weren't ticked. Tick each set as you finish it, or trim the template to what you really do.`, score: R.av[k] });
     else if (k === 'workout') out.push({ k, h: 'Show up for the planned sessions', b: `${R.gymDone}/${R.gymPlanned} gym days done${R.missedGym.length ? ` (missed ${R.missedGym.map((d) => DOW[T.weekday(d) === 0 ? 6 : T.weekday(d) - 1]).join(', ')})` : ''}. Pack the bag the night before and treat the session time as an appointment. On a bad day, do the first two exercises only — a partial ring beats an empty one.`, score: R.av[k] });
     if (k === 'diet') out.push({ k, h: 'Stick to the plan', b: `You stuck to the plan for ${pct(R.nut.adherence)} of meals this week (${R.nut.offPlanMeals} off-plan).${R.nut.worst ? ` The one that slips most is ${R.nut.worst.time ? R.nut.worst.time + ' ' : ''}${R.nut.worst.name} (${R.nut.worst.miss} of ${R.nut.worst.n}). Prepare it in advance or have it ready before you get hungry, so the plan is the easy option.` : ''}`, score: R.av[k] });
     if (k === 'reading') { const avg = Math.round(R.time.study / Math.max(1, R.days.length)); out.push({ k, h: 'Protect the reading half-hour', b: `Reading averaged ${avg} min a day against a ${S.settings.readingGoalMin || 30}-minute goal (${closed}/${n} days closed). Anchor it to something fixed — straight after dinner at 18:30 — and start with ten minutes; it usually becomes thirty.`, score: R.av[k] }); }
@@ -222,6 +227,7 @@ function render(R) {
   const small = (t) => `<div style="font-family:${sans};font-size:11.5px;color:${faint};line-height:1.45">${t}</div>`;
   const bar = (v, col) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="height:7px;background:${col};width:${Math.max(2, Math.round((v || 0) * 100))}%"></td><td style="height:7px;background:#e3dccb"></td></tr></table>`;
   const dot = (r, col) => {
+    if (r.rest) return `<span style="color:#2f9e5b;font-size:16px">●</span>`;
     if (r.state === 'rest') return `<span style="color:${faint};font-size:15px">–</span>`;
     if (r.state === 'future') return `<span style="color:#c9c1ad">·</span>`;
     const p = r.pct || 0, g = p >= 1 ? '●' : p >= 0.66 ? '◕' : p >= 0.33 ? '◑' : p > 0 ? '◔' : '○';
@@ -243,10 +249,12 @@ function render(R) {
   const kv = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows.filter(Boolean).map(([k, v]) => `<tr><td style="font-family:${serif};font-size:13px;color:${ink};padding:3px 0">${k}</td><td align="right" style="font-family:${sans};font-size:12.5px;color:${ink};padding:3px 0"><b>${v}</b></td></tr>`).join('')}</table>`;
 
   const training = kv([
-    ['Gym sessions', `${R.gymDone} / ${R.gymPlanned} · ${hm(R.gymMin)}`],
+    R.free ? ['Gym sessions', `${R.sessions} · ${hm(R.gymMin)}`] : ['Gym sessions', `${R.gymDone} / ${R.gymPlanned} · ${hm(R.gymMin)}`],
     ['Working sets', R.sets],
     R.runs ? ['Runs', `${R.runs} · ${hm(R.runMin)}${R.km ? ` · ${R.km} km` : ''}`] : ['Runs', '0'],
     ['Total training', hm(R.gymMin + R.runMin)],
+    R.free ? ['Rest days', R.restDays] : null,
+    R.free && R.blankTrain ? ['Days left blank', R.blankTrain] : null,
   ]) + (R.prs.length ? small('New bests: ' + R.prs.slice(0, 4).map((p) => `${esc(p.n)} ${p.top} kg`).join(' · ')) : '');
   const n = R.nut;
   const diet = n.planned ? kv([
@@ -273,7 +281,7 @@ function render(R) {
   ]);
 
   const improve = R.improve.length ? R.improve.map((x, i) => `<tr><td valign="top" style="font-family:${serif};font-size:26px;line-height:1;color:${INK[x.k] || ink};padding:2px 10px 0 0;font-weight:700">${i + 1}</td><td style="padding-bottom:10px"><div style="font-family:${serif};font-size:15px;font-weight:700;color:${ink};margin-bottom:2px">${esc(x.h)}</div><div style="font-family:${serif};font-size:13.5px;line-height:1.5;color:${ink}">${esc(x.b)}</div></td></tr>`).join('') : `<tr><td>${P('Nothing flagged — every ring averaged 85% or better. Raise one target next week.')}</td></tr>`;
-  const ahead = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:${sans};font-size:12px;color:${ink}">${R.ahead.map((a) => `<tr style="border-top:1px solid #e3dccb"><td style="padding:4px 0;width:58px;color:${faint}">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(a.d + 'T12:00:00Z').getUTCDay()]} ${+a.d.slice(8)}</td><td style="padding:4px 4px"><b>${esc(a.train)}</b></td><td style="padding:4px 4px;color:${faint}">${a.diet}</td><td align="right" style="padding:4px 0">${a.bills.map((o) => `${esc(o.name)} <b>${gbp(Math.abs(o.amount))}</b>`).join('<br>')}</td></tr>`).join('')}</table>`;
+  const ahead = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-family:${sans};font-size:12px;color:${ink}">${R.ahead.map((a) => `<tr style="border-top:1px solid #e3dccb"><td style="padding:4px 0;width:58px;color:${faint}">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(a.d + 'T12:00:00Z').getUTCDay()]} ${+a.d.slice(8)}</td>${a.train ? `<td style="padding:4px 4px"><b>${esc(a.train)}</b></td>` : ''}<td style="padding:4px 4px;color:${faint}">${a.diet} diet day</td><td align="right" style="padding:4px 0">${a.bills.map((o) => `${esc(o.name)} <b>${gbp(Math.abs(o.amount))}</b>`).join('<br>')}</td></tr>`).join('')}</table>`;
 
   const col = (inner, padL, padR) => `<td class="col" valign="top" width="50%" style="width:50%;padding:0 ${padR || 0}px 0 ${padL || 0}px">${inner}</td>`;
   const html = `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>The McKenna Gazette — Weekly Edition</title>
@@ -289,7 +297,7 @@ function render(R) {
   <div style="font-family:${serif};font-size:27px;line-height:1.15;font-weight:700;color:${ink};text-align:center;margin:16px 0 6px">${esc(R.headline.h)}</div>
   ${P(esc(R.headline.s), 'text-align:center;font-style:italic;font-size:14.5px')}
   ${H('The Week in Rings')}${ringsTable}
-  ${small('● closed · ◕◑◔ partial · ○ nothing logged · – rest day. Arrows compare with last week.')}
+  ${small('● closed · <span style="color:#2f9e5b">●</span> rest day logged · ◕◑◔ partial · ○ nothing logged · – unwell. Arrows compare with last week.')}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${col(H('Time Spent') + timeBlock, 0, 12)}${col(H('Wins of the Week') + (R.wins.length ? `<ul style="margin:0;padding-left:18px">${R.wins.map((w) => `<li style="font-family:${serif};font-size:13.5px;line-height:1.45;color:${ink};margin-bottom:3px">${esc(w)}</li>`).join('')}</ul>` : P('Log the week and the wins will be printed here.', `color:${faint}`)), 12, 0)}</tr></table>
   ${H('Where to Improve', 'border-bottom:2px solid ' + rule)}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${improve}</table>

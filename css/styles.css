@@ -2,7 +2,7 @@
   --bg: #111814; --bg2: #151e19; --card: #1a251f; --card2: #223029; --line: #31443a;
   --text: #eef0e6; --muted: #b3c2b6; --faint: #84968a;
   --gold: #d4a64a; --gold2: #f0cf85; --goldDim: rgba(212,166,74,.14);
-  --workout: #ff6b5e; --diet: #4aa8ff; --reading: #8be0a8; --guitar: #c39bff; --warn: #f2a03d; --bad: #ff6b5e; --good: #4fd18b;
+  --workout: #ff6b5e; --diet: #4aa8ff; --reading: #8be0a8; --guitar: #c39bff; --rest: #45d07a; --warn: #f2a03d; --bad: #ff6b5e; --good: #4fd18b;
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --r: 18px; --safeB: env(safe-area-inset-bottom, 0px); --safeT: env(safe-area-inset-top, 0px);
@@ -318,3 +318,5 @@ nav.tabs a.on { background: rgba(212,166,74,.13); }
 nav.tabs a.on .lbl { display: block; }
 nav.tabs a svg { width: 25px; height: 25px; }
 .more-btn svg { width: 20px; height: 20px; }
+
+.btn.rest-on{background:var(--rest);color:#0b1a10;border-color:var(--rest);font-weight:700}
