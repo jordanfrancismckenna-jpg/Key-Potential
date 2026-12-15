@@ -846,7 +846,7 @@ Start by asking about whichever of my answers is weakest.`;
       <div class="row" style="gap:6px;justify-content:flex-end;margin-top:4px">${!run ? `<button class="btn primary sm" data-a="gStart">▶ Start</button>` : `${paused ? `<button class="btn sm" data-a="gResume">▶</button>` : `<button class="btn sm" data-a="gPause">❚❚</button>`}<button class="btn primary sm" data-a="gFinish">Finish</button>`}</div></div></div>
       <div class="row" style="gap:4px;margin-top:10px">${week.map((w) => `<div style="flex:1;text-align:center"><div style="height:6px;border-radius:3px;background:${w.m >= g.goal ? 'var(--gold)' : w.m ? 'var(--goldDim)' : 'var(--line)'}"></div><div class="tiny faint" style="margin-top:2px">${WD[T.weekday(w.x)][0]}</div></div>`).join('')}</div>
       <div class="row between" style="margin-top:8px"><button class="link small" data-a="gManual">+ Log minutes manually</button><a class="link small" href="guitar/index.html" target="_blank" rel="noopener">Open full screen ↗</a></div></div>
-      <iframe class="guitar-frame" src="guitar/index.html" title="CAGED Practice" allow="autoplay; microphone"></iframe>`;
+      <iframe class="guitar-frame" src="guitar/index.html" title="CAGED Practice" allow="autoplay; microphone; screen-wake-lock; clipboard-write"></iframe>`;
     return out;
   }
   function gRefreshHead() { const head = document.querySelector('.guitar-head'); if (!head) return; const tmp = document.createElement('div'); tmp.innerHTML = vGuitar(); head.replaceWith(tmp.querySelector('.guitar-head')); gTimerLoop(); }

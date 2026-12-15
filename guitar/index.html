@@ -18,9 +18,9 @@ button{font-family:inherit;cursor:pointer;transition:background .15s,border-colo
 .mono{font-family:'SF Mono','Menlo',Consolas,monospace}
 
 /* ── Main tabs ── */
-#mainTabs{display:grid;grid-template-columns:1fr 1fr 1fr;border:.5px solid #e2e8f0;
+#mainTabs{display:grid;grid-template-columns:repeat(4,auto);border:.5px solid #e2e8f0;
   border-radius:12px;overflow:hidden;margin-bottom:14px}
-.main-tab{padding:12px 4px;text-align:center;font-size:13px;font-weight:500;
+.main-tab{padding:12px 2px;text-align:center;font-size:12.5px;white-space:nowrap;min-height:44px;font-weight:500;
   background:#fff;color:#475569;border:none}
 .main-tab.active{background:#1e293b;color:#fff;font-weight:600}
 
@@ -68,6 +68,10 @@ button{font-family:inherit;cursor:pointer;transition:background .15s,border-colo
 /* ── Tab 1 styles ── */
 #tab1{display:block}
 #tab2{display:none}
+#tab4{display:none;margin:0 -14px}
+#songsFrame{display:block;width:100%;border:0;height:calc(100dvh - 74px);min-height:440px}
+body.songs #topbar{display:none}
+body.songs #app{padding-bottom:0;max-width:900px}
 #keyPicker{display:none;margin-bottom:14px;padding:10px;background:#f3f1ee;
   border-radius:10px;border:.5px solid #e2e8f0}
 #keyPicker.open{display:block}
@@ -230,6 +234,7 @@ button{font-family:inherit;cursor:pointer;transition:background .15s,border-colo
     <button class="main-tab active" onclick="switchMainTab(0)">🎸 Practice</button>
     <button class="main-tab" onclick="switchMainTab(1)">🎼 Progression</button>
     <button class="main-tab" onclick="switchMainTab(2)">🥁 Rhythm</button>
+    <button class="main-tab" onclick="switchMainTab(3)">🎵 Songs</button>
   </div>
 
   <!-- ══ TAB 1: PRACTICE ══ -->
@@ -310,6 +315,9 @@ button{font-family:inherit;cursor:pointer;transition:background .15s,border-colo
 
   <!-- ══ TAB 3: RHYTHM TRAINER (built by rhythm.js) ══ -->
   <div id="tab3"></div>
+
+  <!-- ══ TAB 4: SONGS (songs.html, loaded when first opened) ══ -->
+  <div id="tab4"></div>
 </div>
 
 <script>
@@ -909,11 +917,21 @@ function renderProgression(){
 // ═══════════════════════════════════════════════════
 // MAIN TAB SWITCHER
 // ═══════════════════════════════════════════════════
+function showSongs(on){
+  let f=document.getElementById('songsFrame');
+  if(on){
+    if(metRunning)stopMetronome();
+    if(!f){f=document.createElement('iframe');f.id='songsFrame';f.title='Songs';f.allow='autoplay; screen-wake-lock; clipboard-write';f.src='songs.html';document.getElementById('tab4').appendChild(f);}
+  }else if(f&&f.contentWindow&&f.contentWindow.SongPlayer)f.contentWindow.SongPlayer.pause();
+}
 function switchMainTab(t){
   mainTab=t;
   document.getElementById('tab1').style.display=t===0?'block':'none';
   document.getElementById('tab2').style.display=t===1?'block':'none';
   document.getElementById('tab3').style.display=t===2?'block':'none';
+  document.getElementById('tab4').style.display=t===3?'block':'none';
+  document.body.classList.toggle('songs',t===3);
+  showSongs(t===3);
   if(window.RhythmTrainer){if(t===2)RhythmTrainer.show();else RhythmTrainer.hide();}
   document.getElementById('flatBtn').style.display=t===2?'none':'';
   document.querySelectorAll('.main-tab').forEach((b,i)=>b.classList.toggle('active',i===t));

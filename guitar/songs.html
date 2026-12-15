@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Songs</title>
+<style>
+:root{color-scheme:light;--ink:#1e293b;--line:#cbd5e1;--fill:#f3f1ee;--green:#2c7a52}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html{scrollbar-width:none}
+body{margin:0;background:#fff;color:var(--ink);font:400 15px/1.5 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:600 15px/1.2 -apple-system,'Segoe UI',Roboto,sans-serif;color:inherit;background:var(--fill);border:.5px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px}
+input,select,textarea{font-size:16px;background:#fff}button{cursor:pointer;touch-action:manipulation}button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}.main{background:var(--green);color:#fff;border-color:var(--green)}
+button:disabled{opacity:.4}:focus-visible{outline:3px solid #2D6E9E;outline-offset:2px}canvas{display:block;width:100%}[hidden]{display:none!important}
+.in{max-width:900px;margin:auto;padding-inline:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.now{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:15px;padding:2px 0 6px;font-variant-numeric:tabular-nums}
+.deck{background:#1e293b}.deck canvas{touch-action:pan-y}#tab,#map{cursor:pointer}#neck{height:164px}#tab{height:200px}#map{height:38px}
+@media(max-height:560px){#neck{height:142px}}
+.syncing .deck{position:sticky;top:0;z-index:2}.syncing #neck{display:none}
+.ctl{padding-block:10px 14px;display:grid;gap:10px}.trans{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px}#play{min-height:52px;font-size:17px}
+.seg button{flex:1}.ctl label{display:flex;align-items:center;gap:8px}.ctl input[type=number]{width:66px}#sec{flex:1 1 190px}#rate{flex:1 1 120px;accent-color:var(--green);padding:0;background:none;border:0}#rv{width:3.2em;text-align:right;font-weight:700}
+h2{font-size:18px;margin:0 0 4px}h2+p{margin-top:0}.sync{background:var(--fill);padding-block:16px 24px}.sync p{margin:0 0 12px;max-width:66ch}.sync .row{margin-bottom:12px}.sync button:not(.main){background:#fff}
+#tap{width:100%;min-height:88px;font-size:26px;margin-bottom:8px}.f{position:absolute;width:1px;height:1px;opacity:0}.pick{display:inline-flex;align-items:center;min-height:46px;padding:0 16px;border-radius:10px;background:var(--ink);color:#fff;font-weight:600;cursor:pointer}.pick.alt{background:#fff;color:var(--ink);border:.5px solid var(--line)}.f:focus-visible+.pick{outline:3px solid #2D6E9E;outline-offset:2px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}textarea{width:100%;min-height:80px;padding:10px;font-weight:400}
+#empty{padding:36px 14px;text-align:center}#empty p{max-width:40ch;margin:0 auto 16px;color:#475569}#pick{width:100%;margin-bottom:8px}#by{color:#64748b;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="empty" hidden><h2>Add your first song</h2><p>Choose a song file and its tab appears here, scrolling in time under a live fretboard. It's saved on this device only.</p><input id="add1" class="f" type="file" accept=".json,application/json"><label class="pick" for="add1">Choose song file</label><p id="emsg" role="status" style="margin-top:14px"></p></div>
+<main id="player" hidden><div class="in"><select id="pick" aria-label="Song" hidden></select><div class="now"><span id="bar"></span><span id="chord"></span><span id="time"></span></div></div>
+<div class="deck"><canvas id="neck" role="img" aria-label="Fretboard showing the notes being played"></canvas><canvas id="tab" role="img" aria-label="Scrolling guitar tab. Drag to move through the song."></canvas><canvas id="map" role="img" aria-label="Whole song overview. Tap to jump."></canvas></div>
+<div class="in ctl">
+<div class="row trans"><button id="prev" aria-label="Back one bar">−1 bar</button><button id="play" class="main">Play</button><button id="next" aria-label="Forward one bar">+1 bar</button></div>
+<div class="row seg" role="group" aria-label="Sound"><button id="mSyn" aria-pressed="true">Tab sound</button><button id="mRec" aria-pressed="false">My recording</button></div>
+<div class="row"><label for="rate">Speed</label><input id="rate" type="range" min="30" max="110" step="5" value="100"><span id="rv">100%</span></div>
+<div class="row"><select id="sec" aria-label="Section"></select><button id="loop" aria-pressed="false">Loop</button><label>from <input id="la" type="number" inputmode="numeric" min="1" value="1"></label><label>to <input id="lb" type="number" inputmode="numeric" min="1" value="4"></label></div>
+<div class="row"><label for="scale">Show scale on neck</label><select id="scale"><option value="">None</option><option value="p">E minor pentatonic</option><option value="b">E blues</option><option value="m">E natural minor</option><option value="d">E Dorian</option></select></div>
+</div>
+<section class="sync" id="sync"><div class="in"><h2 id="title"></h2><p id="by"></p><h2>Play along with the recording</h2>
+<p id="msg" role="status">Choose the track from your phone or computer. It stays on this device and isn't uploaded.</p>
+<div class="row"><input id="file" class="f" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.aac,.ogg"><label class="pick" for="file">Choose recording</label></div>
+<div id="tools" hidden>
+<p><span id="selfs">The recording this song was prepared for syncs by itself. For any other version, </span>start syncing, then tap on beat 1 of each bar. <span id="hint"></span></p>
+<button id="tap" class="main" hidden>Tap bar 3</button>
+<div class="row"><button id="rdy" hidden>Use ready-made sync</button><button id="st">Start syncing</button><button id="skip" hidden>Skip this bar</button><button id="undo" disabled>Undo</button></div>
+<p><b id="cnt">0 bars marked</b></p>
+<div class="row"><button id="pin">Put nearest bar line here</button><button id="em">Tab earlier</button><button id="lt">Tab later</button></div>
+<details><summary>Back up or restore your sync</summary><p>Marks are saved in this browser only. Copy them somewhere safe, or paste them in on another device.</p><textarea id="code" aria-label="Sync code" spellcheck="false"></textarea><div class="row" style="margin-top:8px"><button id="copy">Copy</button><button id="rest">Restore from text</button><button id="clr">Clear all marks</button></div></details>
+</div><details><summary>Your songs</summary><div class="row"><input id="add2" class="f" type="file" accept=".json,application/json"><label class="pick alt" for="add2">Add a song file</label><button id="rm">Remove this song</button></div><p>Songs and recordings stay on this device. They aren't part of The Key's backup, so keep the original files.</p></details></div></section>
+</main>
+<audio id="au" preload="auto" playsinline></audio>
+<script src="songs.js"></script>
+</body></html>

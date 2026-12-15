@@ -41,7 +41,7 @@ This repository is public, but **no personal data is readable in it**.
 - **Workout:** gym day = ticked working sets ÷ planned sets. Run day = minutes ÷ target. Rest, optional and "unwell" days never count against you.
 - **Diet:** planned meals eaten (portion-weighted, capped at 100%) ÷ planned meals. Under-eating lowers the ring.
 - **Reading:** study minutes ÷ daily goal.
-- **Guitar:** practice minutes logged with the Guitar timer (or added manually) ÷ 30.
+- **Guitar:** practice minutes logged with the Guitar timer (or added manually) ÷ 30. Time spent in the Rhythm and Songs tabs counts too. Songs holds no music: song files and recordings are added on the device and never leave it.
 
 ## What's real and what isn't
 
