@@ -114,7 +114,13 @@
   }
 
   /* ---------- nutrition helpers ---------- */
-  function dayType(d) { return S.nutrition.dayTypeOverride[d] || (S.nutrition.officeDays.includes(weekday(d)) ? 'office' : 'home'); }
+  // default day type: a weekday plan (e.g. Saturdays) from its start date, else office/home; a per-day override wins
+  function defaultDayType(d) {
+    const wp = (S.nutrition.weekdayPlans || {})[weekday(d)];
+    if (wp && S.nutrition.plans[wp.plan] && d >= (wp.from || '0000')) return wp.plan;
+    return S.nutrition.officeDays.includes(weekday(d)) ? 'office' : 'home';
+  }
+  function dayType(d) { const o = S.nutrition.dayTypeOverride[d]; return o && S.nutrition.plans[o] ? o : defaultDayType(d); }
   const meal = (id) => S.nutrition.meals.find((m) => m.id === id);
   function mealsPlanned(d) { return S.nutrition.plans[dayType(d)].items.map((it) => ({ ...it, meal: meal(it.mealId) })); }
   const mealLogs = (d) => S.nutrition.logs[d] || [];
@@ -374,8 +380,9 @@
     }
     const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
     if (meals) {
-      for (const type of ['home', 'office']) {
-        const days = [0, 1, 2, 3, 4, 5, 6].filter((w) => (S.nutrition.officeDays.includes(w) ? 'office' : 'home') === type);
+      const typeOnW = (w) => { const wp = (S.nutrition.weekdayPlans || {})[w]; return wp && S.nutrition.plans[wp.plan] ? wp.plan : S.nutrition.officeDays.includes(w) ? 'office' : 'home'; };
+      for (const type of Object.keys(S.nutrition.plans)) {
+        const days = [0, 1, 2, 3, 4, 5, 6].filter((w) => typeOnW(w) === type);
         if (!days.length) continue;
         let first = t; while (!days.includes(weekday(first))) first = addDays(first, 1);
         for (const it of S.nutrition.plans[type].items) {
@@ -617,12 +624,15 @@
   function mergePersonal(data, rev) {
     const N = S.nutrition, inc = data.seed.nutrition;
     for (const m of inc.meals || []) { const ex = N.meals.find((x) => x.id === m.id); if (ex) Object.assign(ex, m); else N.meals.push(m); }
-    for (const k of ['home', 'office']) if (inc.plans && inc.plans[k] && N.plans[k]) {
-      const ip = inc.plans[k], cur = N.plans[k];
+    for (const k of Object.keys(inc.plans || {})) {
+      const ip = inc.plans[k];
+      if (!N.plans[k]) { N.plans[k] = { ...ip, items: ip.items.map((i) => ({ ...i })) }; continue; } // a new day type (e.g. Saturday)
+      const cur = N.plans[k];
       cur.reportedKcal = ip.reportedKcal;
       // a newer plan version from your workbook replaces the day's meals; later edits you make in the app are kept until the next version
       if ((ip.planRev || 0) > (cur.planRev || 0)) { cur.items = ip.items.map((i) => ({ ...i })); cur.planRev = ip.planRev; if (ip.label) cur.label = ip.label; }
     }
+    if (inc.weekdayPlans) { N.weekdayPlans = N.weekdayPlans || {}; for (const [w, v] of Object.entries(inc.weekdayPlans)) if (!N.weekdayPlans[w] || (v.rev || 0) > (N.weekdayPlans[w].rev || 0)) N.weekdayPlans[w] = { ...v }; }
     if (inc.targets) Object.assign(N.targets, inc.targets);
     const incF = data.seed.finance;
     if (incF && incF.items) {
@@ -661,7 +671,7 @@
 
   window.TK = { syncCfg, enableBackup, backupNow, maybeAutoBackup, weeklyInstall, weeklyTest, weeklyStatus, disableBackup, restoreFromGitHub, decryptBackup, encryptedFile, kvGet, unlockPersonal, personalHeader, parseBankCSV, reconcile, applyImport, parseDate, KEY, uid, esc, clamp, round2, gbp, num, londonNow, today, addDays, diffDays, weekday, startOfWeek, daysInMonth, fmtDate, range, toD, fromD,
     load, save, resetAll, importData, get S() { return S; },
-    currentCycle, cycleInfo, tpl, planFor, sessionsOn, runsOn, workSets, sessionMinutes, movedFor, weekSwaps, freeMode, plannedSetCount, e1rm, exerciseHistory, suggestNext,
+    currentCycle, cycleInfo, tpl, planFor, defaultDayType, sessionsOn, runsOn, workSets, sessionMinutes, movedFor, weekSwaps, freeMode, plannedSetCount, e1rm, exerciseHistory, suggestNext,
     dayType, meal, mealsPlanned, mealLogs, dayNutrition,
     workoutRing, dietRing, readingRing, guitarRing, guitarMinutes, RING_KEYS, rings, ringAverages, studyMinutes,
     occurrences, undated, nextPayday, safeToSpend, latestAnchor, projectedBalance, forecastSeries, monthlySummary,

@@ -165,8 +165,8 @@ function compute(T, backupAt) {
   R.ahead = T.range(T.addDays(today, 1), T.addDays(today, 7)).map((d) => {
     const p = T.planFor(d);
     const tpl = p.templateId ? T.tpl(p.templateId) : null;
-    if (T.freeMode && T.freeMode()) return { d, train: '', diet: T.dayType(d) === 'office' ? 'Office' : 'Home', bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
-    return { d, train: p.type === 'gym' ? (tpl ? tpl.name : 'Gym') : p.type === 'run' ? `Run${p.target ? ` ${p.target} min` : ''}${p.optional ? ' (optional)' : ''}` : 'Rest', diet: T.dayType(d) === 'office' ? 'Office' : 'Home', bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
+    if (T.freeMode && T.freeMode()) return { d, train: '', diet: (T.S.nutrition.plans[T.dayType(d)].label || '').replace(/ day$/i, ''), bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
+    return { d, train: p.type === 'gym' ? (tpl ? tpl.name : 'Gym') : p.type === 'run' ? `Run${p.target ? ` ${p.target} min` : ''}${p.optional ? ' (optional)' : ''}` : 'Rest', diet: (T.S.nutrition.plans[T.dayType(d)].label || '').replace(/ day$/i, ''), bills: R.money.next.filter((o) => o.date === d).concat(R.money.nextIn.filter((o) => o.date === d)) };
   });
   R.improve = improvements(T, R);
   R.wins = wins(T, R);

@@ -392,7 +392,7 @@
   function nDay() {
     const d = ui.nutDate || T.today(), dt = T.dayType(d), logs = T.mealLogs(d), n = T.dayNutrition(d), tg = S.nutrition.targets;
     let out = `<div class="row between" style="margin-bottom:10px" data-swipe="nutDay"><button class="icon-btn" data-a="nutDay" data-n="-1">‹</button><div style="text-align:center"><div class="serif" style="font-size:19px">${T.fmtDate(d, { weekday: 'long', day: 'numeric', month: 'short' })}</div>${d === T.today() ? '<div class="tiny gold">Today</div>' : ''}</div><button class="icon-btn" data-a="nutDay" data-n="1">›</button></div>`;
-    out += `<div class="seg" style="margin-bottom:12px"><button class="${dt === 'home' ? 'on' : ''}" data-a="dayType" data-d="${d}" data-v="home">Home day</button><button class="${dt === 'office' ? 'on' : ''}" data-a="dayType" data-d="${d}" data-v="office">Office day</button></div>`;
+    out += `<div class="seg" style="margin-bottom:12px">${Object.entries(S.nutrition.plans).map(([k, p]) => `<button class="${dt === k ? 'on' : ''}" data-a="dayType" data-d="${d}" data-v="${k}">${h(p.label)}</button>`).join('')}</div>`;
     out += `<div class="card"><div class="card-head"><h3>Planned meals</h3><span class="tiny muted">${(() => { const ms = T.mealsPlanned(d).map((x) => x.meal); if (!ms.length || ms.some((x) => !x || x.kcal == null)) return 'Plan total: add kcal to every meal'; const t = (k) => Math.round(ms.reduce((a, x) => a + (x[k] || 0), 0)); return `Plan: ${t('kcal').toLocaleString()} kcal · ${t('p')}P · ${t('c')}C · ${t('f')}F`; })()}</span></div><ul class="list">`;
     for (const m of T.mealsPlanned(d)) {
       const lg = logs.find((l) => l.planned && l.time === m.time);
@@ -420,7 +420,9 @@
   }
   function nPlan() {
     let out = `<div class="card"><h3>Office days</h3><div class="row wrap" style="gap:6px;margin-top:8px">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<button class="btn sm ${S.nutrition.officeDays.includes(w) ? 'primary' : ''}" data-a="officeDay" data-w="${w}">${WD[w]}</button>`).join('')}</div><p class="tiny muted">Other days use the Home plan. You can override any single date from the Day tab.</p></div>`;
-    for (const key of ['home', 'office']) {
+    const wps = Object.entries(S.nutrition.weekdayPlans || {}).filter(([, v]) => S.nutrition.plans[v.plan]);
+    if (wps.length) out += `<div class="card"><p class="small" style="margin:0">${wps.map(([w, v]) => `<b>${WD[w]}s</b> use the <b>${h(S.nutrition.plans[v.plan].label)}</b> plan${v.from ? ` (from ${T.fmtDate(v.from, { day: 'numeric', month: 'short' })})` : ''}`).join(' · ')}. Change a single day from that day’s Diet tab.</p></div>`;
+    for (const key of Object.keys(S.nutrition.plans)) {
       const p = S.nutrition.plans[key];
       out += `<div class="card"><h3>${h(p.label)} plan</h3><ul class="list">${p.items.map((it, i) => `<li class="row"><input type="time" style="width:110px" value="${it.time}" data-bind="nutrition.plans.${key}.items.${i}.time" data-rerender><select class="grow" data-bind="nutrition.plans.${key}.items.${i}.mealId">${S.nutrition.meals.map((m) => `<option value="${m.id}" ${m.id === it.mealId ? 'selected' : ''}>${h(m.name)}</option>`).join('')}</select><button class="icon-btn" data-a="planDel" data-k="${key}" data-i="${i}">${icon.x}</button></li>`).join('')}</ul><button class="btn sm" data-a="planAdd" data-k="${key}">+ Meal slot</button></div>`;
     }
@@ -1114,7 +1116,7 @@ Start by asking about whichever of my answers is weakest.`;
     delBody: (el) => { S.body = S.body.filter((x) => x.id !== el.dataset.id); refresh(); },
     nutTab: (el) => { ui.nutTab = el.dataset.t; render(); },
     nutDay: (el) => { ui.nutDate = T.addDays(ui.nutDate || T.today(), +el.dataset.n); render(); },
-    dayType: (el) => { const d = el.dataset.d; const def = S.nutrition.officeDays.includes(T.weekday(d)) ? 'office' : 'home'; if (el.dataset.v === def) delete S.nutrition.dayTypeOverride[d]; else S.nutrition.dayTypeOverride[d] = el.dataset.v; refresh(); },
+    dayType: (el) => { const d = el.dataset.d; const def = T.defaultDayType(d); if (el.dataset.v === def) delete S.nutrition.dayTypeOverride[d]; else S.nutrition.dayTypeOverride[d] = el.dataset.v; refresh(); },
     addMeal: () => { const name = prompt('Meal name'); if (!name) return; S.nutrition.meals.push({ id: T.uid(), name, kcal: null, p: null, c: null, f: null, ingText: '', src: 'you' }); refresh(); },
     officeDay: (el) => { const w = +el.dataset.w, o = S.nutrition.officeDays; const i = o.indexOf(w); if (i >= 0) o.splice(i, 1); else o.push(w); refresh(); },
     planAdd: (el) => { S.nutrition.plans[el.dataset.k].items.push({ mealId: S.nutrition.meals[0].id, time: '12:00' }); refresh(); },
